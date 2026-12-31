@@ -37,7 +37,26 @@ export function renderOrderView(container, state, actions) {
     cartQtyByMenuId.set(line.menuId, (cartQtyByMenuId.get(line.menuId) || 0) + line.qty);
   }
 
+  const defaultParcel = Number(state.settings.defaultParcelCharge || 0);
+
   container.innerHTML = `
+    <div class="order-type-bar" role="group" aria-label="Order type">
+      <button
+        type="button"
+        class="order-type-btn ${state.orderType !== 'parcel' ? 'active' : ''}"
+        data-order-type="dine_in"
+      >
+        🍽️ Dine-In
+      </button>
+      <button
+        type="button"
+        class="order-type-btn ${state.orderType === 'parcel' ? 'active' : ''}"
+        data-order-type="parcel"
+      >
+        📦 Parcel${defaultParcel > 0 ? ` (+${escapeHtml(formatMoney(defaultParcel, currency))})` : ''}
+      </button>
+    </div>
+
     <div class="search-row">
       <input
         id="menu-search-input"
@@ -108,6 +127,12 @@ export function renderOrderView(container, state, actions) {
           </div>`
     }
   `;
+
+  container.querySelectorAll('[data-order-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      actions.setOrderType(btn.getAttribute('data-order-type'));
+    });
+  });
 
   const searchInput = container.querySelector('#menu-search-input');
   searchInput?.addEventListener('input', (e) => {

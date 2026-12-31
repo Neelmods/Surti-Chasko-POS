@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS = {
   id: 'app_settings',
   stallName: 'Spice Street Stall',
   currency: '₹',
+  defaultParcelCharge: 0,
   upiId: '',
   upiQrDataUrl: '',
   seeded: false,

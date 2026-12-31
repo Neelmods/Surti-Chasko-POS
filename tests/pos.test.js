@@ -60,6 +60,26 @@ test('computeTotals handles flat and percentage discounts safely', () => {
   const capped = computeTotals(items, { type: 'flat', value: 999 });
   assert.equal(capped.discountAmount, 250);
   assert.equal(capped.total, 0);
+
+  const parcelBill = computeTotals(items, { type: 'flat', value: 10 }, {
+    orderType: 'parcel',
+    parcelCharge: 15,
+    extraCharge: 20,
+    extraChargeLabel: 'Container',
+  });
+  assert.equal(parcelBill.orderType, 'parcel');
+  assert.equal(parcelBill.parcelCharge, 15);
+  assert.equal(parcelBill.extraCharge, 20);
+  assert.equal(parcelBill.extraChargeLabel, 'Container');
+  assert.equal(parcelBill.total, 275);
+
+  const dineInIgnoresParcel = computeTotals(items, { type: 'flat', value: 0 }, {
+    orderType: 'dine_in',
+    parcelCharge: 15,
+    extraCharge: 10,
+  });
+  assert.equal(dineInIgnoresParcel.parcelCharge, 0);
+  assert.equal(dineInIgnoresParcel.total, 260);
 });
 
 test('computePaymentSplit calculates cash change, UPI, and split payments', () => {
@@ -91,10 +111,13 @@ test('summarizeOrders aggregates daily revenue, payment split, voids, and top it
       id: '1',
       billNumber: 1,
       dateKey,
+      orderType: 'dine_in',
       status: 'paid',
       paymentMethod: 'cash',
       cashAmount: 100,
       upiAmount: 0,
+      parcelCharge: 0,
+      extraCharge: 0,
       discountAmount: 0,
       total: 100,
       items: [{ name: 'Vada Pav', variantName: 'Classic', category: 'Snacks', qty: 4, lineTotal: 100 }],
@@ -103,22 +126,28 @@ test('summarizeOrders aggregates daily revenue, payment split, voids, and top it
       id: '2',
       billNumber: 2,
       dateKey,
+      orderType: 'parcel',
       status: 'paid',
       paymentMethod: 'split',
-      cashAmount: 50,
+      cashAmount: 65,
       upiAmount: 100,
+      parcelCharge: 10,
+      extraCharge: 5,
       discountAmount: 10,
-      total: 150,
+      total: 165,
       items: [{ name: 'Pav Bhaji', variantName: 'Full Plate', category: 'Mains', qty: 1, lineTotal: 160 }],
     },
     {
       id: '3',
       billNumber: 3,
       dateKey,
+      orderType: 'parcel',
       status: 'void',
       paymentMethod: 'upi',
       cashAmount: 0,
       upiAmount: 90,
+      parcelCharge: 10,
+      extraCharge: 0,
       discountAmount: 0,
       total: 90,
       items: [{ name: 'Paneer Kathi Roll', variantName: null, category: 'Mains', qty: 1, lineTotal: 90 }],
@@ -128,11 +157,17 @@ test('summarizeOrders aggregates daily revenue, payment split, voids, and top it
   const summary = summarizeOrders(orders, dateKey);
   assert.equal(summary.orderCount, 2);
   assert.equal(summary.voidCount, 1);
-  assert.equal(summary.totalSales, 250);
-  assert.equal(summary.cashTotal, 150);
+  assert.equal(summary.totalSales, 265);
+  assert.equal(summary.cashTotal, 165);
   assert.equal(summary.upiTotal, 100);
   assert.equal(summary.discountTotal, 10);
-  assert.equal(summary.avgOrderValue, 125);
+  assert.equal(summary.parcelChargeTotal, 10);
+  assert.equal(summary.extraChargeTotal, 5);
+  assert.equal(summary.dineInCount, 1);
+  assert.equal(summary.dineInSales, 100);
+  assert.equal(summary.parcelCount, 1);
+  assert.equal(summary.parcelSales, 165);
+  assert.equal(summary.avgOrderValue, 132.5);
   assert.equal(summary.topItems[0].name, 'Vada Pav (Classic)');
   assert.equal(summary.topItems[0].qty, 4);
 });
@@ -143,13 +178,17 @@ test('ordersToCsv, formatBillText, and JSON backup round-trip work properly', ()
     billNumber: 7,
     dateKey: '2026-12-31',
     createdAt: '2026-12-31T12:30:00.000Z',
+    orderType: 'parcel',
     status: 'paid',
     paymentMethod: 'upi',
     cashAmount: 0,
-    upiAmount: 85,
+    upiAmount: 105,
     subtotal: 85,
+    parcelCharge: 10,
+    extraCharge: 10,
+    extraChargeLabel: 'Extra Dip',
     discountAmount: 0,
-    total: 85,
+    total: 105,
     items: [
       {
         name: 'Momos, Steamed',
@@ -163,11 +202,15 @@ test('ordersToCsv, formatBillText, and JSON backup round-trip work properly', ()
 
   const csv = ordersToCsv([order], '₹');
   assert.match(csv, /#007/);
+  assert.match(csv, /Parcel/);
   assert.match(csv, /"1x Momos, Steamed \(Full\) \+ Extra Mayo"/);
 
   const text = formatBillText(order, { stallName: 'Test Stall', currency: '₹' });
   assert.match(text, /Test Stall/);
-  assert.match(text, /TOTAL: ₹85/);
+  assert.match(text, /\(Parcel\)/);
+  assert.match(text, /Parcel Charge: \+₹10/);
+  assert.match(text, /Extra Dip: \+₹10/);
+  assert.match(text, /TOTAL: ₹105/);
 
   const payload = buildBackupPayload({ menu: [SAMPLE_ITEM], orders: [order], settings: { stallName: 'Test Stall' } });
   const restored = parseBackupPayload(JSON.stringify(payload));

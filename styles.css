@@ -142,6 +142,45 @@ button {
   padding: 12px 12px calc(var(--nav-height) + var(--cart-height) + 20px + env(safe-area-inset-bottom));
 }
 
+/* Order Type Segmented Toggle */
+.order-type-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.order-type-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.order-type-btn.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
+.pill-dinein {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.pill-parcel {
+  background: #fef3c7;
+  color: #b45309;
+}
+
 /* Search & Category Chips */
 .search-row {
   display: flex;

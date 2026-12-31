@@ -25,6 +25,10 @@ function escapeCsvCell(value) {
   return str;
 }
 
+export function formatOrderTypeLabel(orderType) {
+  return orderType === 'parcel' ? 'Parcel' : 'Dine-In';
+}
+
 /**
  * Generates an RFC-4180 CSV string for the given orders.
  */
@@ -33,11 +37,14 @@ export function ordersToCsv(orders, currency = '₹') {
     'Bill Number',
     'Date',
     'Time',
+    'Order Type',
     'Status',
     'Payment Method',
     'Cash Amount',
     'UPI Amount',
     'Subtotal',
+    'Parcel Charge',
+    'Extra Charge',
     'Discount',
     'Total',
     'Currency',
@@ -57,11 +64,14 @@ export function ordersToCsv(orders, currency = '₹') {
       formatBillNumber(order.billNumber),
       order.dateKey,
       formatTime(order.createdAt),
+      formatOrderTypeLabel(order.orderType),
       order.status || 'paid',
       String(order.paymentMethod || 'cash').toUpperCase(),
       Number(order.cashAmount || 0).toFixed(2),
       Number(order.upiAmount || 0).toFixed(2),
       Number(order.subtotal || 0).toFixed(2),
+      Number(order.parcelCharge || 0).toFixed(2),
+      Number(order.extraCharge || 0).toFixed(2),
       Number(order.discountAmount || 0).toFixed(2),
       Number(order.total || 0).toFixed(2),
       currency,
@@ -80,9 +90,10 @@ export function ordersToCsv(orders, currency = '₹') {
 export function formatBillText(order, settings = {}) {
   const stallName = settings.stallName || 'My Food Stall';
   const currency = settings.currency || '₹';
+  const orderTypeLabel = formatOrderTypeLabel(order.orderType);
   const lines = [
     `${stallName}`,
-    `Bill ${formatBillNumber(order.billNumber)} • ${order.dateKey} ${formatTime(order.createdAt)}`,
+    `Bill ${formatBillNumber(order.billNumber)} (${orderTypeLabel}) • ${order.dateKey} ${formatTime(order.createdAt)}`,
     '--------------------------------',
   ];
 
@@ -98,8 +109,18 @@ export function formatBillText(order, settings = {}) {
   }
 
   lines.push('--------------------------------');
-  if (Number(order.discountAmount) > 0) {
+  const hasAdjustments =
+    Number(order.parcelCharge) > 0 || Number(order.extraCharge) > 0 || Number(order.discountAmount) > 0;
+  if (hasAdjustments) {
     lines.push(`Subtotal: ${formatMoney(order.subtotal, currency)}`);
+  }
+  if (Number(order.parcelCharge) > 0) {
+    lines.push(`Parcel Charge: +${formatMoney(order.parcelCharge, currency)}`);
+  }
+  if (Number(order.extraCharge) > 0) {
+    lines.push(`${order.extraChargeLabel || 'Extra Charges'}: +${formatMoney(order.extraCharge, currency)}`);
+  }
+  if (Number(order.discountAmount) > 0) {
     lines.push(`Discount: -${formatMoney(order.discountAmount, currency)}`);
   }
   lines.push(`TOTAL: ${formatMoney(order.total, currency)}`);

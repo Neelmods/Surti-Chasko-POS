@@ -74,12 +74,18 @@ export function buildCartLine(menuItem, { variantId = null, addonIds = [], qty =
 }
 
 /**
- * Recomputes subtotal, discountAmount, and grand total for a cart or order.
+ * Recomputes subtotal, parcel/extra charges, discountAmount, and grand total for a cart or order.
  */
-export function computeTotals(items, discount = { type: 'flat', value: 0 }) {
+export function computeTotals(items, discount = { type: 'flat', value: 0 }, charges = {}) {
   const subtotal = roundMoney(
     (items || []).reduce((sum, item) => sum + roundMoney(Number(item.unitPrice) * Number(item.qty)), 0)
   );
+
+  const orderType = charges?.orderType === 'parcel' ? 'parcel' : 'dine_in';
+  const parcelCharge =
+    orderType === 'parcel' ? roundMoney(Math.max(0, Number(charges?.parcelCharge) || 0)) : 0;
+  const extraCharge = roundMoney(Math.max(0, Number(charges?.extraCharge) || 0));
+  const extraChargeLabel = String(charges?.extraChargeLabel || '').trim() || 'Extra Charges';
 
   const rawValue = Math.max(0, Number(discount?.value) || 0);
   let discountAmount = 0;
@@ -88,13 +94,17 @@ export function computeTotals(items, discount = { type: 'flat', value: 0 }) {
     const pct = Math.min(100, rawValue);
     discountAmount = roundMoney((subtotal * pct) / 100);
   } else {
-    discountAmount = roundMoney(Math.min(subtotal, rawValue));
+    discountAmount = roundMoney(Math.min(subtotal + parcelCharge + extraCharge, rawValue));
   }
 
-  const total = roundMoney(Math.max(0, subtotal - discountAmount));
+  const total = roundMoney(Math.max(0, subtotal + parcelCharge + extraCharge - discountAmount));
 
   return {
+    orderType,
     subtotal,
+    parcelCharge,
+    extraCharge,
+    extraChargeLabel,
     discountType: discount?.type === 'percent' ? 'percent' : 'flat',
     discountValue: rawValue,
     discountAmount,
@@ -158,16 +168,33 @@ export function summarizeOrders(orders, dateKey = null) {
   let cashTotal = 0;
   let upiTotal = 0;
   let discountTotal = 0;
+  let parcelChargeTotal = 0;
+  let extraChargeTotal = 0;
+  let dineInCount = 0;
+  let dineInSales = 0;
+  let parcelCount = 0;
+  let parcelSales = 0;
   let itemsSoldCount = 0;
 
   const itemMap = new Map();
   const categoryMap = new Map();
 
   for (const order of paidOrders) {
-    totalSales = roundMoney(totalSales + Number(order.total || 0));
+    const orderTotal = Number(order.total || 0);
+    totalSales = roundMoney(totalSales + orderTotal);
     cashTotal = roundMoney(cashTotal + Number(order.cashAmount || 0));
     upiTotal = roundMoney(upiTotal + Number(order.upiAmount || 0));
     discountTotal = roundMoney(discountTotal + Number(order.discountAmount || 0));
+    parcelChargeTotal = roundMoney(parcelChargeTotal + Number(order.parcelCharge || 0));
+    extraChargeTotal = roundMoney(extraChargeTotal + Number(order.extraCharge || 0));
+
+    if (order.orderType === 'parcel') {
+      parcelCount += 1;
+      parcelSales = roundMoney(parcelSales + orderTotal);
+    } else {
+      dineInCount += 1;
+      dineInSales = roundMoney(dineInSales + orderTotal);
+    }
 
     for (const line of order.items || []) {
       const qty = Number(line.qty || 0);
@@ -203,6 +230,12 @@ export function summarizeOrders(orders, dateKey = null) {
     cashTotal,
     upiTotal,
     discountTotal,
+    parcelChargeTotal,
+    extraChargeTotal,
+    dineInCount,
+    dineInSales,
+    parcelCount,
+    parcelSales,
     avgOrderValue,
     topItems,
     categoryBreakdown,

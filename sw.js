@@ -1,4 +1,4 @@
-const CACHE_NAME = 'foodstall-pos-v1';
+const CACHE_NAME = 'foodstall-pos-v2';
 
 const APP_ASSETS = [
   './',

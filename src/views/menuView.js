@@ -18,6 +18,7 @@ export function renderMenuView(container, state, actions) {
           <h2 class="section-title">Stall &amp; Payment Settings</h2>
           <div style="font-size: 12px; color: var(--ink-soft);">
             ${escapeHtml(state.settings.stallName || 'My Food Stall')} • Currency: ${escapeHtml(currency)}
+            ${Number(state.settings.defaultParcelCharge) > 0 ? ` • Parcel: ${escapeHtml(formatMoney(state.settings.defaultParcelCharge, currency))}` : ''}
             ${state.settings.upiId ? ` • UPI: ${escapeHtml(state.settings.upiId)}` : ''}
           </div>
         </div>

@@ -22,9 +22,11 @@ export function renderBillsView(container, state, actions) {
 
   const scoped = state.orders.filter((o) => {
     const matchDate = !dateFilter || o.dateKey === dateFilter;
-    const matchMethod =
-      methodFilter === 'all' ||
-      (methodFilter === 'void' ? o.status === 'void' : o.status !== 'void' && o.paymentMethod === methodFilter);
+    let matchMethod = true;
+    if (methodFilter === 'void') matchMethod = o.status === 'void';
+    else if (methodFilter === 'dine_in') matchMethod = o.status !== 'void' && o.orderType !== 'parcel';
+    else if (methodFilter === 'parcel') matchMethod = o.status !== 'void' && o.orderType === 'parcel';
+    else if (methodFilter !== 'all') matchMethod = o.status !== 'void' && o.paymentMethod === methodFilter;
     return matchDate && matchMethod;
   });
 
@@ -41,11 +43,19 @@ export function renderBillsView(container, state, actions) {
         />
       </div>
       <div class="chips-scroll" style="margin-bottom: 0; padding-bottom: 2px;">
-        ${['all', 'cash', 'upi', 'split', 'void']
+        ${[
+          ['all', 'All'],
+          ['dine_in', 'Dine-In'],
+          ['parcel', 'Parcel'],
+          ['cash', 'Cash'],
+          ['upi', 'UPI'],
+          ['split', 'Split'],
+          ['void', 'Void'],
+        ]
           .map(
-            (m) => `
-            <button class="chip ${methodFilter === m ? 'active' : ''}" data-bill-filter="${m}" type="button">
-              ${m === 'all' ? 'All' : m.toUpperCase()}
+            ([val, label]) => `
+            <button class="chip ${methodFilter === val ? 'active' : ''}" data-bill-filter="${val}" type="button">
+              ${label}
             </button>`
           )
           .join('')}
@@ -70,8 +80,11 @@ export function renderBillsView(container, state, actions) {
                 return `
                   <div class="list-row" data-order-id="${escapeHtml(order.id)}" style="cursor: pointer;">
                     <div style="min-width: 0;">
-                      <div style="display: flex; align-items: center; gap: 8px;">
+                      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                         <strong>${escapeHtml(formatBillNumber(order.billNumber))}</strong>
+                        <span class="pill ${order.orderType === 'parcel' ? 'pill-parcel' : 'pill-dinein'}">
+                          ${order.orderType === 'parcel' ? 'Parcel' : 'Dine-In'}
+                        </span>
                         ${getMethodPill(order)}
                         <span style="font-size: 12px; color: var(--ink-soft);">${escapeHtml(
                           formatTime(order.createdAt)

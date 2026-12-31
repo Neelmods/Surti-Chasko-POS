@@ -49,7 +49,14 @@ function saveJsonStorage(key, value) {
   }
 }
 
-const initialDraft = loadJsonStorage(DRAFT_KEY, { cart: [], discount: { type: 'flat', value: 0 } });
+const initialDraft = loadJsonStorage(DRAFT_KEY, {
+  cart: [],
+  discount: { type: 'flat', value: 0 },
+  orderType: 'dine_in',
+  parcelCharge: 0,
+  extraCharge: 0,
+  extraChargeLabel: '',
+});
 const todayKey = getLocalDateKey();
 
 const state = {
@@ -59,6 +66,10 @@ const state = {
   settings: { ...DEFAULT_SETTINGS },
   cart: Array.isArray(initialDraft.cart) ? initialDraft.cart : [],
   discount: initialDraft.discount || { type: 'flat', value: 0 },
+  orderType: initialDraft.orderType === 'parcel' ? 'parcel' : 'dine_in',
+  parcelCharge: Number(initialDraft.parcelCharge || 0),
+  extraCharge: Number(initialDraft.extraCharge || 0),
+  extraChargeLabel: initialDraft.extraChargeLabel || '',
   heldOrders: loadJsonStorage(HELD_KEY, []),
   searchQuery: '',
   selectedCategory: 'All',
@@ -95,7 +106,32 @@ function showToast(message) {
 }
 
 function persistDraft() {
-  saveJsonStorage(DRAFT_KEY, { cart: state.cart, discount: state.discount });
+  saveJsonStorage(DRAFT_KEY, {
+    cart: state.cart,
+    discount: state.discount,
+    orderType: state.orderType,
+    parcelCharge: state.parcelCharge,
+    extraCharge: state.extraCharge,
+    extraChargeLabel: state.extraChargeLabel,
+  });
+}
+
+function getCurrentChargeOpts() {
+  return {
+    orderType: state.orderType,
+    parcelCharge: state.parcelCharge,
+    extraCharge: state.extraCharge,
+    extraChargeLabel: state.extraChargeLabel,
+  };
+}
+
+function resetDraftOrder() {
+  state.cart = [];
+  state.discount = { type: 'flat', value: 0 };
+  state.orderType = 'dine_in';
+  state.parcelCharge = Number(state.settings.defaultParcelCharge || 0);
+  state.extraCharge = 0;
+  state.extraChargeLabel = '';
 }
 
 function persistHeld() {
@@ -139,6 +175,8 @@ function updateCartLineQty(lineKey, delta) {
   }
   if (state.cart.length === 0) {
     state.discount = { type: 'flat', value: 0 };
+    state.extraCharge = 0;
+    state.extraChargeLabel = '';
   }
   persistDraft();
   renderChrome();
@@ -194,6 +232,15 @@ async function copyOrShareText(text) {
 }
 
 const actions = {
+  setOrderType(orderType) {
+    state.orderType = orderType === 'parcel' ? 'parcel' : 'dine_in';
+    if (state.orderType === 'parcel' && !state.parcelCharge) {
+      state.parcelCharge = Number(state.settings.defaultParcelCharge || 0);
+    }
+    persistDraft();
+    renderChrome();
+    if (state.tab === 'order') renderActiveView();
+  },
   setSearchQuery(val) {
     state.searchQuery = val;
     renderActiveView();
@@ -334,6 +381,10 @@ const actions = {
       renderSettingsSheet(container, state.settings, {
         onSave: async (nextSettings) => {
           state.settings = await saveSettings(nextSettings);
+          if (state.cart.length === 0 || state.orderType !== 'parcel') {
+            state.parcelCharge = Number(state.settings.defaultParcelCharge || 0);
+          }
+          persistDraft();
           closeSheet();
           renderChrome();
           renderActiveView();
@@ -350,14 +401,23 @@ function openCheckout() {
     renderCheckoutSheet(container, state, {
       onUpdateQty: updateCartLineQty,
       onClearCart: () => {
-        state.cart = [];
-        state.discount = { type: 'flat', value: 0 };
+        resetDraftOrder();
         persistDraft();
         renderChrome();
         renderActiveView();
       },
       onSetDiscount: (discount) => {
         state.discount = discount;
+        persistDraft();
+        renderChrome();
+      },
+      onSetOrderType: (orderType) => {
+        actions.setOrderType(orderType);
+      },
+      onSetCharges: (patch) => {
+        if ('parcelCharge' in patch) state.parcelCharge = patch.parcelCharge;
+        if ('extraCharge' in patch) state.extraCharge = patch.extraCharge;
+        if ('extraChargeLabel' in patch) state.extraChargeLabel = patch.extraChargeLabel;
         persistDraft();
         renderChrome();
       },
@@ -369,8 +429,12 @@ function openCheckout() {
           billNumber: getNextDailyBillNumber(dateKey),
           dateKey,
           createdAt: now.toISOString(),
+          orderType: totals.orderType,
           items: structuredClone(state.cart),
           subtotal: totals.subtotal,
+          parcelCharge: totals.parcelCharge,
+          extraCharge: totals.extraCharge,
+          extraChargeLabel: totals.extraChargeLabel,
           discountType: totals.discountType,
           discountValue: totals.discountValue,
           discountAmount: totals.discountAmount,
@@ -385,8 +449,7 @@ function openCheckout() {
 
         await saveOrder(order);
         state.orders.unshift(order);
-        state.cart = [];
-        state.discount = { type: 'flat', value: 0 };
+        resetDraftOrder();
         persistDraft();
         renderChrome();
         renderActiveView();
@@ -413,11 +476,12 @@ function renderChrome() {
   els.todayStat.textContent = `Today: ${formatMoney(todaySummary.totalSales, currency)} (${todaySummary.orderCount})`;
 
   const itemCount = state.cart.reduce((s, l) => s + l.qty, 0);
-  const totals = computeTotals(state.cart, state.discount);
+  const totals = computeTotals(state.cart, state.discount, getCurrentChargeOpts());
 
   if (state.tab === 'order' && itemCount > 0) {
     els.cartBar.classList.remove('hidden');
-    els.cartCount.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
+    const modeTag = state.orderType === 'parcel' ? '📦 Parcel' : '🍽️ Dine-In';
+    els.cartCount.textContent = `${modeTag} • ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
     els.cartTotal.textContent = formatMoney(totals.total, currency);
   } else {
     els.cartBar.classList.add('hidden');
@@ -467,10 +531,13 @@ function bindEvents() {
       heldAt: new Date().toISOString(),
       cart: structuredClone(state.cart),
       discount: structuredClone(state.discount),
+      orderType: state.orderType,
+      parcelCharge: state.parcelCharge,
+      extraCharge: state.extraCharge,
+      extraChargeLabel: state.extraChargeLabel,
     };
     state.heldOrders.push(heldItem);
-    state.cart = [];
-    state.discount = { type: 'flat', value: 0 };
+    resetDraftOrder();
     persistHeld();
     persistDraft();
     renderChrome();
@@ -492,10 +559,18 @@ function bindEvents() {
               heldAt: new Date().toISOString(),
               cart: structuredClone(state.cart),
               discount: structuredClone(state.discount),
+              orderType: state.orderType,
+              parcelCharge: state.parcelCharge,
+              extraCharge: state.extraCharge,
+              extraChargeLabel: state.extraChargeLabel,
             });
           }
           state.cart = resumed.cart;
           state.discount = resumed.discount || { type: 'flat', value: 0 };
+          state.orderType = resumed.orderType === 'parcel' ? 'parcel' : 'dine_in';
+          state.parcelCharge = Number(resumed.parcelCharge || 0);
+          state.extraCharge = Number(resumed.extraCharge || 0);
+          state.extraChargeLabel = resumed.extraChargeLabel || '';
           persistHeld();
           persistDraft();
           closeSheet();
@@ -536,6 +611,9 @@ async function init() {
     state.menu = data.menu;
     state.orders = data.orders;
     state.settings = data.settings;
+    if (state.cart.length === 0 && state.orderType !== 'parcel') {
+      state.parcelCharge = Number(state.settings.defaultParcelCharge || 0);
+    }
   } catch (err) {
     showToast(`Storage error: ${err.message}`);
   }

@@ -67,6 +67,37 @@ export function renderSummaryView(container, state, actions) {
     </div>
 
     <div class="card">
+      <div class="section-header" style="margin-bottom: 8px;">
+        <h3 class="section-title">Dine-In vs Parcel</h3>
+        ${
+          summary.parcelChargeTotal > 0 || summary.extraChargeTotal > 0
+            ? `<span style="font-size: 12px; color: var(--ink-soft);">
+                Charges: ${escapeHtml(formatMoney(summary.parcelChargeTotal + summary.extraChargeTotal, currency))}
+              </span>`
+            : ''
+        }
+      </div>
+      <div class="form-row-2">
+        <div style="background: #f0f9ff; padding: 10px 12px; border-radius: 10px;">
+          <div style="font-size: 12px; font-weight: 700; color: #0369a1;">🍽️ Dine-In (${summary.dineInCount})</div>
+          <div style="font-size: 17px; font-weight: 800; margin-top: 2px;">${escapeHtml(formatMoney(summary.dineInSales, currency))}</div>
+        </div>
+        <div style="background: #fffbeb; padding: 10px 12px; border-radius: 10px;">
+          <div style="font-size: 12px; font-weight: 700; color: #b45309;">📦 Parcel (${summary.parcelCount})</div>
+          <div style="font-size: 17px; font-weight: 800; margin-top: 2px;">${escapeHtml(formatMoney(summary.parcelSales, currency))}</div>
+        </div>
+      </div>
+      ${
+        summary.parcelChargeTotal > 0 || summary.extraChargeTotal > 0
+          ? `<div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-muted); margin-top: 8px;">
+              <span>Parcel Charges: ${escapeHtml(formatMoney(summary.parcelChargeTotal, currency))}</span>
+              <span>Extra Charges: ${escapeHtml(formatMoney(summary.extraChargeTotal, currency))}</span>
+            </div>`
+          : ''
+      }
+    </div>
+
+    <div class="card">
       <h3 class="section-title" style="margin-bottom: 8px;">Top Selling Items</h3>
       ${
         summary.topItems.length === 0

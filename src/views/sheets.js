@@ -150,15 +150,29 @@ export function renderItemCustomizeSheet(container, item, currency, { onAdd, onC
 /**
  * Sheet 2: Itemized Bill & Checkout Payment Sheet
  */
-export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart, onSetDiscount, onCompleteOrder, onClose }) {
+export function renderCheckoutSheet(
+  container,
+  state,
+  { onUpdateQty, onClearCart, onSetDiscount, onSetOrderType, onSetCharges, onCompleteOrder, onClose }
+) {
   const currency = state.settings.currency || '₹';
   let paymentMethod = 'cash';
   let cashReceived = '';
   let splitUpi = '';
   let showDiscount = state.discount.value > 0;
+  let showExtraCharge = Number(state.extraCharge || 0) > 0;
+
+  function currentChargeOpts() {
+    return {
+      orderType: state.orderType,
+      parcelCharge: state.parcelCharge,
+      extraCharge: state.extraCharge,
+      extraChargeLabel: state.extraChargeLabel,
+    };
+  }
 
   function draw() {
-    const totals = computeTotals(state.cart, state.discount);
+    const totals = computeTotals(state.cart, state.discount, currentChargeOpts());
     const payment = computePaymentSplit({
       total: totals.total,
       method: paymentMethod,
@@ -195,6 +209,23 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
         state.cart.length === 0
           ? `<div class="empty-state">Your bill is empty. Add items from the menu.</div>`
           : `
+            <div class="order-type-bar" style="margin-bottom: 12px;">
+              <button
+                type="button"
+                class="order-type-btn ${state.orderType !== 'parcel' ? 'active' : ''}"
+                data-checkout-order-type="dine_in"
+              >
+                🍽️ Dine-In
+              </button>
+              <button
+                type="button"
+                class="order-type-btn ${state.orderType === 'parcel' ? 'active' : ''}"
+                data-checkout-order-type="parcel"
+              >
+                📦 Parcel
+              </button>
+            </div>
+
             <div class="receipt-box">
               ${state.cart
                 .map(
@@ -234,6 +265,24 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
               </div>
 
               ${
+                totals.parcelCharge > 0
+                  ? `<div style="margin-top: 4px; display: flex; justify-content: space-between; align-items: center;">
+                      <span style="font-size: 13px; color: var(--ink-muted);">Parcel Charges</span>
+                      <strong>+${escapeHtml(formatMoney(totals.parcelCharge, currency))}</strong>
+                    </div>`
+                  : ''
+              }
+
+              ${
+                totals.extraCharge > 0
+                  ? `<div style="margin-top: 4px; display: flex; justify-content: space-between; align-items: center;">
+                      <span style="font-size: 13px; color: var(--ink-muted);">${escapeHtml(totals.extraChargeLabel)}</span>
+                      <strong>+${escapeHtml(formatMoney(totals.extraCharge, currency))}</strong>
+                    </div>`
+                  : ''
+              }
+
+              ${
                 totals.discountAmount > 0
                   ? `<div style="margin-top: 4px; display: flex; justify-content: space-between; align-items: center; color: var(--cash);">
                       <span style="font-size: 13px;">Discount (${
@@ -250,10 +299,55 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
               </div>
             </div>
 
+            ${
+              state.orderType === 'parcel'
+                ? `<div class="form-field" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface-muted); padding: 8px 12px; border-radius: 10px;">
+                    <label class="option-label" for="parcel-charge-input" style="margin: 0;">📦 Parcel Charges (${escapeHtml(currency)})</label>
+                    <input
+                      id="parcel-charge-input"
+                      class="input"
+                      style="width: 110px; min-height: 38px;"
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="0"
+                      value="${state.parcelCharge || ''}"
+                    />
+                  </div>`
+                : ''
+            }
+
             <div style="margin-bottom: 12px;">
-              <button id="toggle-discount-btn" class="btn btn-secondary btn-sm" type="button">
-                ${showDiscount ? 'Hide Discount' : '+ Add Discount'}
-              </button>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                <button id="toggle-extra-btn" class="btn btn-secondary btn-sm" type="button">
+                  ${showExtraCharge ? 'Hide Extra Charge' : '+ Extra Charges'}
+                </button>
+                <button id="toggle-discount-btn" class="btn btn-secondary btn-sm" type="button">
+                  ${showDiscount ? 'Hide Discount' : '+ Add Discount'}
+                </button>
+              </div>
+              ${
+                showExtraCharge
+                  ? `<div style="display: grid; grid-template-columns: 1fr 110px; gap: 8px; margin-top: 8px;">
+                      <input
+                        id="extra-label-input"
+                        class="input"
+                        type="text"
+                        placeholder="Label (e.g. Container, Delivery)"
+                        value="${escapeHtml(state.extraChargeLabel)}"
+                      />
+                      <input
+                        id="extra-val-input"
+                        class="input"
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        value="${state.extraCharge || ''}"
+                      />
+                    </div>`
+                  : ''
+              }
               ${
                 showDiscount
                   ? `<div style="display: flex; gap: 8px; margin-top: 8px;">
@@ -395,6 +489,39 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
       });
     });
 
+    container.querySelectorAll('[data-checkout-order-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        onSetOrderType(btn.getAttribute('data-checkout-order-type'));
+        draw();
+      });
+    });
+
+    container.querySelector('#parcel-charge-input')?.addEventListener('input', (e) => {
+      onSetCharges({ parcelCharge: Math.max(0, Number(e.target.value || 0)) });
+      const nextTotals = computeTotals(state.cart, state.discount, currentChargeOpts());
+      const btn = container.querySelector('#confirm-pay-btn');
+      if (btn) btn.textContent = `Confirm Paid • ${formatMoney(nextTotals.total, currency)}`;
+    });
+    container.querySelector('#parcel-charge-input')?.addEventListener('blur', () => draw());
+
+    container.querySelector('#toggle-extra-btn')?.addEventListener('click', () => {
+      showExtraCharge = !showExtraCharge;
+      if (!showExtraCharge) onSetCharges({ extraCharge: 0, extraChargeLabel: '' });
+      draw();
+    });
+
+    container.querySelector('#extra-label-input')?.addEventListener('input', (e) => {
+      onSetCharges({ extraChargeLabel: e.target.value });
+    });
+
+    container.querySelector('#extra-val-input')?.addEventListener('input', (e) => {
+      onSetCharges({ extraCharge: Math.max(0, Number(e.target.value || 0)) });
+      const nextTotals = computeTotals(state.cart, state.discount, currentChargeOpts());
+      const btn = container.querySelector('#confirm-pay-btn');
+      if (btn) btn.textContent = `Confirm Paid • ${formatMoney(nextTotals.total, currency)}`;
+    });
+    container.querySelector('#extra-val-input')?.addEventListener('blur', () => draw());
+
     container.querySelector('#toggle-discount-btn')?.addEventListener('click', () => {
       showDiscount = !showDiscount;
       if (!showDiscount) onSetDiscount({ type: 'flat', value: 0 });
@@ -409,7 +536,7 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
     container.querySelector('#discount-val-input')?.addEventListener('input', (e) => {
       onSetDiscount({ type: state.discount.type, value: Number(e.target.value || 0) });
       // Update total without stealing input focus
-      const nextTotals = computeTotals(state.cart, { type: state.discount.type, value: Number(e.target.value || 0) });
+      const nextTotals = computeTotals(state.cart, { type: state.discount.type, value: Number(e.target.value || 0) }, currentChargeOpts());
       const btn = container.querySelector('#confirm-pay-btn');
       if (btn) btn.textContent = `Confirm Paid • ${formatMoney(nextTotals.total, currency)}`;
     });
@@ -445,7 +572,7 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
     container.querySelector('#split-upi-input')?.addEventListener('blur', () => draw());
 
     container.querySelector('#confirm-pay-btn')?.addEventListener('click', () => {
-      const finalTotals = computeTotals(state.cart, state.discount);
+      const finalTotals = computeTotals(state.cart, state.discount, currentChargeOpts());
       const finalPay = computePaymentSplit({
         total: finalTotals.total,
         method: paymentMethod,
@@ -465,11 +592,17 @@ export function renderCheckoutSheet(container, state, { onUpdateQty, onClearCart
  */
 export function renderReceiptSheet(container, order, settings, { onCopy, onVoid, onClose }) {
   const currency = settings.currency || '₹';
+  const isParcel = order.orderType === 'parcel';
+  const hasAdjustments =
+    Number(order.parcelCharge) > 0 || Number(order.extraCharge) > 0 || Number(order.discountAmount) > 0;
 
   container.innerHTML = `
     <div class="sheet-header">
       <div>
-        <h3 class="sheet-title">Bill ${escapeHtml(formatBillNumber(order.billNumber))}</h3>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <h3 class="sheet-title">Bill ${escapeHtml(formatBillNumber(order.billNumber))}</h3>
+          <span class="pill ${isParcel ? 'pill-parcel' : 'pill-dinein'}">${isParcel ? '📦 Parcel' : '🍽️ Dine-In'}</span>
+        </div>
         <div style="font-size: 12px; color: var(--ink-soft);">
           ${escapeHtml(order.dateKey)} • ${escapeHtml(formatTime(order.createdAt))}
           ${order.status === 'void' ? ' • VOIDED' : ''}
@@ -505,11 +638,31 @@ export function renderReceiptSheet(container, order, settings, { onCopy, onVoid,
         .join('')}
 
       ${
-        Number(order.discountAmount) > 0
+        hasAdjustments
           ? `<div style="margin-top: 8px; display: flex; justify-content: space-between; font-size: 13px;">
               <span>Subtotal</span><span>${escapeHtml(formatMoney(order.subtotal, currency))}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--cash);">
+            </div>`
+          : ''
+      }
+      ${
+        Number(order.parcelCharge) > 0
+          ? `<div style="display: flex; justify-content: space-between; font-size: 13px;">
+              <span>Parcel Charges</span><span>+${escapeHtml(formatMoney(order.parcelCharge, currency))}</span>
+            </div>`
+          : ''
+      }
+      ${
+        Number(order.extraCharge) > 0
+          ? `<div style="display: flex; justify-content: space-between; font-size: 13px;">
+              <span>${escapeHtml(order.extraChargeLabel || 'Extra Charges')}</span><span>+${escapeHtml(
+                formatMoney(order.extraCharge, currency)
+              )}</span>
+            </div>`
+          : ''
+      }
+      ${
+        Number(order.discountAmount) > 0
+          ? `<div style="display: flex; justify-content: space-between; font-size: 13px; color: var(--cash);">
               <span>Discount</span><span>−${escapeHtml(formatMoney(order.discountAmount, currency))}</span>
             </div>`
           : ''
@@ -573,12 +726,19 @@ export function renderHeldOrdersSheet(container, heldOrders, currency, { onResum
         ? `<div class="empty-state">No held orders right now.</div>`
         : heldOrders
             .map((h) => {
-              const totals = computeTotals(h.cart, h.discount);
+              const totals = computeTotals(h.cart, h.discount, {
+                orderType: h.orderType,
+                parcelCharge: h.parcelCharge,
+                extraCharge: h.extraCharge,
+                extraChargeLabel: h.extraChargeLabel,
+              });
               const count = h.cart.reduce((s, i) => s + i.qty, 0);
+              const modeLabel = h.orderType === 'parcel' ? '📦 Parcel' : '🍽️ Dine-In';
               return `
                 <div class="list-row">
                   <div>
                     <strong>${escapeHtml(h.label)}</strong>
+                    <span class="pill ${h.orderType === 'parcel' ? 'pill-parcel' : 'pill-dinein'}" style="margin-left: 6px;">${modeLabel}</span>
                     <div style="font-size: 12px; color: var(--ink-soft);">
                       ${count} items • ${escapeHtml(formatMoney(totals.total, currency))} • ${escapeHtml(
                         formatTime(h.heldAt)
@@ -797,9 +957,14 @@ export function renderSettingsSheet(container, settings, { onSave, onClose }) {
           <input id="set-currency" class="input" type="text" maxlength="4" value="${escapeHtml(draft.currency)}" />
         </div>
         <div>
-          <label class="option-label" for="set-upi-id">UPI ID (Optional)</label>
-          <input id="set-upi-id" class="input" type="text" placeholder="stall@upi" value="${escapeHtml(draft.upiId || '')}" />
+          <label class="option-label" for="set-parcel-charge">Default Parcel Charge (${escapeHtml(draft.currency || '₹')})</label>
+          <input id="set-parcel-charge" class="input" type="number" min="0" step="any" placeholder="0" value="${escapeHtml(draft.defaultParcelCharge ?? 0)}" />
         </div>
+      </div>
+
+      <div class="form-field">
+        <label class="option-label" for="set-upi-id">UPI ID (Optional)</label>
+        <input id="set-upi-id" class="input" type="text" placeholder="stall@upi" value="${escapeHtml(draft.upiId || '')}" />
       </div>
 
       <div class="card" style="padding: 12px;">
@@ -821,6 +986,7 @@ export function renderSettingsSheet(container, settings, { onSave, onClose }) {
     container.querySelector('#sheet-close-btn')?.addEventListener('click', onClose);
     container.querySelector('#set-stall-name')?.addEventListener('input', (e) => (draft.stallName = e.target.value));
     container.querySelector('#set-currency')?.addEventListener('input', (e) => (draft.currency = e.target.value));
+    container.querySelector('#set-parcel-charge')?.addEventListener('input', (e) => (draft.defaultParcelCharge = Math.max(0, Number(e.target.value || 0))));
     container.querySelector('#set-upi-id')?.addEventListener('input', (e) => (draft.upiId = e.target.value));
 
     container.querySelector('#set-qr-file')?.addEventListener('change', (e) => {
@@ -844,6 +1010,7 @@ export function renderSettingsSheet(container, settings, { onSave, onClose }) {
         ...draft,
         stallName: draft.stallName.trim() || 'My Food Stall',
         currency: draft.currency.trim() || '₹',
+        defaultParcelCharge: Math.max(0, Number(draft.defaultParcelCharge) || 0),
         upiId: (draft.upiId || '').trim(),
       });
     });
