@@ -1,0 +1,10 @@
+{
+  "name": "foodstall-pos",
+  "version": "1.0.0",
+  "description": "Offline-first mobile PWA for food stall order taking, billing, and daily sales tracking.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  }
+}

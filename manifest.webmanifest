@@ -1,0 +1,19 @@
+{
+  "name": "FoodStall POS",
+  "short_name": "StallPOS",
+  "description": "Offline-first mobile order taking and billing app for food stalls.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#ea580c",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

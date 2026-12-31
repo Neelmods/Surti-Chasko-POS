@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ea580c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>FoodStall POS — Offline Billing</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-badge" aria-hidden="true">🍲</div>
+          <div>
+            <h1 id="stall-title" class="stall-title">Spice Street Stall</h1>
+            <div class="status-row">
+              <span id="offline-pill" class="status-pill status-online">Offline Ready</span>
+              <span id="today-quick-stat" class="quick-stat">Today: ₹0</span>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="held-orders-btn" class="btn-chip hidden" type="button" aria-label="Held orders">
+            Held (<span id="held-count">0</span>)
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+
+      <div id="cart-bar" class="cart-bar hidden">
+        <div class="cart-bar-info">
+          <span id="cart-bar-count" class="cart-bar-count">0 items</span>
+          <strong id="cart-bar-total" class="cart-bar-total">₹0</strong>
+        </div>
+        <div class="cart-bar-actions">
+          <button id="hold-cart-btn" class="btn btn-ghost-light" type="button">Hold</button>
+          <button id="open-bill-btn" class="btn btn-primary-light" type="button">Bill &amp; Pay →</button>
+        </div>
+      </div>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-btn active" data-tab="order" type="button">
+          <span class="nav-icon" aria-hidden="true">🧾</span>
+          <span class="nav-label">Order</span>
+        </button>
+        <button class="nav-btn" data-tab="bills" type="button">
+          <span class="nav-icon" aria-hidden="true">📋</span>
+          <span class="nav-label">Bills</span>
+        </button>
+        <button class="nav-btn" data-tab="summary" type="button">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span class="nav-label">Summary</span>
+        </button>
+        <button class="nav-btn" data-tab="menu" type="button">
+          <span class="nav-icon" aria-hidden="true">🍽️</span>
+          <span class="nav-label">Menu</span>
+        </button>
+      </nav>
+    </div>
+
+    <div id="sheet-backdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+    <div id="sheet-container" class="sheet-container hidden" role="dialog" aria-modal="true"></div>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
