@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   stallName: 'Spice Street Stall',
   currency: '₹',
   defaultParcelCharge: 0,
+  dayCutoffHour: 6,
   upiId: '',
   upiQrDataUrl: '',
   seeded: false,

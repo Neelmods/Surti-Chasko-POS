@@ -1,5 +1,5 @@
-import { formatMoney } from '../export.js';
-import { summarizeOrders } from '../pricing.js';
+import { formatCutoffHour, formatMoney } from '../export.js';
+import { normalizeCutoffHour, summarizeOrders } from '../pricing.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -11,8 +11,9 @@ function escapeHtml(str) {
 
 export function renderSummaryView(container, state, actions) {
   const currency = state.settings.currency || '₹';
+  const cutoffHour = normalizeCutoffHour(state.settings.dayCutoffHour);
   const scopeDate = state.summaryAllTime ? null : state.summaryDate;
-  const summary = summarizeOrders(state.orders, scopeDate);
+  const summary = summarizeOrders(state.orders, scopeDate, cutoffHour);
 
   const cashPct = summary.totalSales > 0 ? Math.round((summary.cashTotal / summary.totalSales) * 100) : 0;
   const upiPct = summary.totalSales > 0 ? 100 - cashPct : 0;
@@ -20,7 +21,16 @@ export function renderSummaryView(container, state, actions) {
   container.innerHTML = `
     <div class="card">
       <div class="section-header" style="margin-bottom: 8px;">
-        <h2 class="section-title">Sales Summary</h2>
+        <div>
+          <h2 class="section-title">Sales Summary</h2>
+          ${
+            !state.summaryAllTime && cutoffHour > 0
+              ? `<div style="font-size: 11px; color: var(--ink-soft);">Includes orders up to ${escapeHtml(
+                  formatCutoffHour(cutoffHour)
+                )} next morning</div>`
+              : ''
+          }
+        </div>
         <button id="toggle-alltime-btn" class="chip ${state.summaryAllTime ? 'active' : ''}" type="button">
           ${state.summaryAllTime ? 'All Time' : 'Single Day'}
         </button>

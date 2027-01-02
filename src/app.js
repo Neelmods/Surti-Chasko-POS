@@ -15,7 +15,15 @@ import {
   ordersToCsv,
   parseBackupPayload,
 } from './export.js';
-import { buildCartLine, computeTotals, getLocalDateKey, roundMoney, summarizeOrders } from './pricing.js';
+import {
+  buildCartLine,
+  computeTotals,
+  getBusinessDateKey,
+  getOrderBusinessDateKey,
+  normalizeCutoffHour,
+  roundMoney,
+  summarizeOrders,
+} from './pricing.js';
 import { renderBillsView } from './views/billsView.js';
 import { renderMenuView } from './views/menuView.js';
 import { renderOrderView } from './views/orderView.js';
@@ -57,7 +65,7 @@ const initialDraft = loadJsonStorage(DRAFT_KEY, {
   extraCharge: 0,
   extraChargeLabel: '',
 });
-const todayKey = getLocalDateKey();
+const todayKey = getBusinessDateKey(new Date(), DEFAULT_SETTINGS.dayCutoffHour);
 
 const state = {
   tab: 'order',
@@ -183,8 +191,13 @@ function updateCartLineQty(lineKey, delta) {
   if (state.tab === 'order') renderActiveView();
 }
 
+function getCutoffHour() {
+  return normalizeCutoffHour(state.settings.dayCutoffHour);
+}
+
 function getNextDailyBillNumber(dateKey) {
-  const sameDay = state.orders.filter((o) => o.dateKey === dateKey);
+  const cutoff = getCutoffHour();
+  const sameDay = state.orders.filter((o) => getOrderBusinessDateKey(o, cutoff) === dateKey);
   const maxNum = sameDay.reduce((max, o) => Math.max(max, Number(o.billNumber || 0)), 0);
   return maxNum + 1;
 }
@@ -300,16 +313,19 @@ const actions = {
     renderActiveView();
   },
   setSummaryDate(dateKey) {
-    state.summaryDate = dateKey || getLocalDateKey();
+    state.summaryDate = dateKey || getBusinessDateKey(new Date(), getCutoffHour());
     renderActiveView();
   },
   exportCsv(scopeDate) {
-    const scoped = scopeDate ? state.orders.filter((o) => o.dateKey === scopeDate) : state.orders;
+    const cutoff = getCutoffHour();
+    const scoped = scopeDate
+      ? state.orders.filter((o) => getOrderBusinessDateKey(o, cutoff) === scopeDate)
+      : state.orders;
     if (scoped.length === 0) {
       showToast('No orders to export');
       return;
     }
-    const csv = ordersToCsv(scoped, state.settings.currency || '₹');
+    const csv = ordersToCsv(scoped, state.settings.currency || '₹', cutoff);
     const suffix = scopeDate || 'all-time';
     downloadFile(`foodstall-sales-${suffix}.csv`, csv, 'text/csv;charset=utf-8');
     showToast(`Exported ${scoped.length} bills to CSV`);
@@ -321,7 +337,7 @@ const actions = {
       settings: state.settings,
     });
     downloadFile(
-      `foodstall-backup-${getLocalDateKey()}.json`,
+      `foodstall-backup-${getBusinessDateKey(new Date(), getCutoffHour())}.json`,
       JSON.stringify(payload, null, 2),
       'application/json'
     );
@@ -380,7 +396,14 @@ const actions = {
     openSheet((container) =>
       renderSettingsSheet(container, state.settings, {
         onSave: async (nextSettings) => {
+          const prevCutoff = getCutoffHour();
           state.settings = await saveSettings(nextSettings);
+          const nextCutoff = getCutoffHour();
+          if (prevCutoff !== nextCutoff) {
+            const businessToday = getBusinessDateKey(new Date(), nextCutoff);
+            state.billsDateFilter = businessToday;
+            state.summaryDate = businessToday;
+          }
           if (state.cart.length === 0 || state.orderType !== 'parcel') {
             state.parcelCharge = Number(state.settings.defaultParcelCharge || 0);
           }
@@ -423,7 +446,7 @@ function openCheckout() {
       },
       onCompleteOrder: async ({ totals, payment }) => {
         const now = new Date();
-        const dateKey = getLocalDateKey(now);
+        const dateKey = getBusinessDateKey(now, getCutoffHour());
         const order = {
           id: `ord_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
           billNumber: getNextDailyBillNumber(dateKey),
@@ -472,7 +495,8 @@ function renderChrome() {
   const currency = state.settings.currency || '₹';
   els.stallTitle.textContent = state.settings.stallName || 'My Food Stall';
 
-  const todaySummary = summarizeOrders(state.orders, getLocalDateKey());
+  const cutoff = getCutoffHour();
+  const todaySummary = summarizeOrders(state.orders, getBusinessDateKey(new Date(), cutoff), cutoff);
   els.todayStat.textContent = `Today: ${formatMoney(todaySummary.totalSales, currency)} (${todaySummary.orderCount})`;
 
   const itemCount = state.cart.reduce((s, l) => s + l.qty, 0);
@@ -611,6 +635,9 @@ async function init() {
     state.menu = data.menu;
     state.orders = data.orders;
     state.settings = data.settings;
+    const businessToday = getBusinessDateKey(new Date(), getCutoffHour());
+    state.billsDateFilter = businessToday;
+    state.summaryDate = businessToday;
     if (state.cart.length === 0 && state.orderType !== 'parcel') {
       state.parcelCharge = Number(state.settings.defaultParcelCharge || 0);
     }

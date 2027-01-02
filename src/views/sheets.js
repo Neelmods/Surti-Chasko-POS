@@ -1,4 +1,4 @@
-import { formatBillNumber, formatBillText, formatMoney, formatTime } from '../export.js';
+import { formatBillNumber, formatBillText, formatCutoffHour, formatMoney, formatTime } from '../export.js';
 import { buildCartLine, computePaymentSplit, computeTotals } from '../pricing.js';
 
 function escapeHtml(str) {
@@ -962,9 +962,24 @@ export function renderSettingsSheet(container, settings, { onSave, onClose }) {
         </div>
       </div>
 
-      <div class="form-field">
-        <label class="option-label" for="set-upi-id">UPI ID (Optional)</label>
-        <input id="set-upi-id" class="input" type="text" placeholder="stall@upi" value="${escapeHtml(draft.upiId || '')}" />
+      <div class="form-row-2 form-field">
+        <div>
+          <label class="option-label" for="set-cutoff-hour">Business Day Ends At</label>
+          <select id="set-cutoff-hour" class="input">
+            ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+              .map(
+                (h) =>
+                  `<option value="${h}" ${Number(draft.dayCutoffHour ?? 6) === h ? 'selected' : ''}>${escapeHtml(
+                    formatCutoffHour(h)
+                  )}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+        <div>
+          <label class="option-label" for="set-upi-id">UPI ID (Optional)</label>
+          <input id="set-upi-id" class="input" type="text" placeholder="stall@upi" value="${escapeHtml(draft.upiId || '')}" />
+        </div>
       </div>
 
       <div class="card" style="padding: 12px;">
@@ -987,6 +1002,7 @@ export function renderSettingsSheet(container, settings, { onSave, onClose }) {
     container.querySelector('#set-stall-name')?.addEventListener('input', (e) => (draft.stallName = e.target.value));
     container.querySelector('#set-currency')?.addEventListener('input', (e) => (draft.currency = e.target.value));
     container.querySelector('#set-parcel-charge')?.addEventListener('input', (e) => (draft.defaultParcelCharge = Math.max(0, Number(e.target.value || 0))));
+    container.querySelector('#set-cutoff-hour')?.addEventListener('change', (e) => (draft.dayCutoffHour = Number(e.target.value)));
     container.querySelector('#set-upi-id')?.addEventListener('input', (e) => (draft.upiId = e.target.value));
 
     container.querySelector('#set-qr-file')?.addEventListener('change', (e) => {
@@ -1011,6 +1027,7 @@ export function renderSettingsSheet(container, settings, { onSave, onClose }) {
         stallName: draft.stallName.trim() || 'My Food Stall',
         currency: draft.currency.trim() || '₹',
         defaultParcelCharge: Math.max(0, Number(draft.defaultParcelCharge) || 0),
+        dayCutoffHour: Number(draft.dayCutoffHour ?? 6),
         upiId: (draft.upiId || '').trim(),
       });
     });

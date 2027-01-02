@@ -19,6 +19,45 @@ export function getLocalDateKey(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+export function normalizeCutoffHour(hour) {
+  if (hour === null || hour === undefined || hour === '') return 6;
+  const n = Number(hour);
+  if (!Number.isFinite(n)) return 6;
+  return Math.max(0, Math.min(11, Math.floor(n)));
+}
+
+/**
+ * Maps a timestamp to its stall business date (YYYY-MM-DD), keeping late-night
+ * orders before cutoffHour (e.g. 9 PM to 4 AM with 6 AM cutoff) under the same session date.
+ */
+export function getBusinessDateKey(date = new Date(), cutoffHour = 6) {
+  const d = date instanceof Date ? date : new Date(date);
+  const cutoff = normalizeCutoffHour(cutoffHour);
+  if (cutoff === 0) return getLocalDateKey(d);
+  const shifted = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    d.getHours() - cutoff,
+    d.getMinutes(),
+    d.getSeconds()
+  );
+  return getLocalDateKey(shifted);
+}
+
+/**
+ * Resolves an order's business date from its exact timestamp (or falls back to stored dateKey).
+ */
+export function getOrderBusinessDateKey(order, cutoffHour = 6) {
+  if (order?.createdAt) {
+    const d = new Date(order.createdAt);
+    if (!Number.isNaN(d.getTime())) {
+      return getBusinessDateKey(d, cutoffHour);
+    }
+  }
+  return order?.dateKey || '';
+}
+
 /**
  * Builds a unique cart key for a menu item + selected variant + sorted add-ons + note.
  */
@@ -159,8 +198,10 @@ export function computePaymentSplit({ total, method = 'cash', cashReceived = nul
 /**
  * Aggregates paid & void orders for a given dateKey (or all orders if dateKey is null/empty).
  */
-export function summarizeOrders(orders, dateKey = null) {
-  const scoped = dateKey ? (orders || []).filter((o) => o.dateKey === dateKey) : (orders || []);
+export function summarizeOrders(orders, dateKey = null, cutoffHour = 6) {
+  const scoped = dateKey
+    ? (orders || []).filter((o) => getOrderBusinessDateKey(o, cutoffHour) === dateKey)
+    : (orders || []);
   const paidOrders = scoped.filter((o) => o.status !== 'void');
   const voidOrders = scoped.filter((o) => o.status === 'void');
 

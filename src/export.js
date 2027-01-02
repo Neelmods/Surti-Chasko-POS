@@ -1,6 +1,13 @@
 /**
  * Formatting, receipt text, CSV export, and JSON backup utilities.
  */
+import { getLocalDateKey, getOrderBusinessDateKey } from './pricing.js';
+
+export function formatCutoffHour(hour) {
+  const h = Number(hour ?? 6);
+  if (h === 0) return '12:00 AM (Midnight)';
+  return `${h}:00 AM`;
+}
 
 export function formatMoney(amount, currency = '₹') {
   const num = Number(amount || 0);
@@ -32,10 +39,11 @@ export function formatOrderTypeLabel(orderType) {
 /**
  * Generates an RFC-4180 CSV string for the given orders.
  */
-export function ordersToCsv(orders, currency = '₹') {
+export function ordersToCsv(orders, currency = '₹', cutoffHour = 6) {
   const headers = [
     'Bill Number',
-    'Date',
+    'Shift Date',
+    'Calendar Date',
     'Time',
     'Order Type',
     'Status',
@@ -60,9 +68,13 @@ export function ordersToCsv(orders, currency = '₹') {
       })
       .join(' | ');
 
+    const shiftDate = getOrderBusinessDateKey(order, cutoffHour);
+    const calendarDate = order.createdAt ? getLocalDateKey(new Date(order.createdAt)) : order.dateKey;
+
     return [
       formatBillNumber(order.billNumber),
-      order.dateKey,
+      shiftDate,
+      calendarDate,
       formatTime(order.createdAt),
       formatOrderTypeLabel(order.orderType),
       order.status || 'paid',

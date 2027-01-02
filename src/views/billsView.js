@@ -1,4 +1,5 @@
-import { formatBillNumber, formatMoney, formatTime } from '../export.js';
+import { formatBillNumber, formatCutoffHour, formatMoney, formatTime } from '../export.js';
+import { getOrderBusinessDateKey, normalizeCutoffHour } from '../pricing.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -17,11 +18,12 @@ function getMethodPill(order) {
 
 export function renderBillsView(container, state, actions) {
   const currency = state.settings.currency || '₹';
+  const cutoffHour = normalizeCutoffHour(state.settings.dayCutoffHour);
   const dateFilter = state.billsDateFilter;
   const methodFilter = state.billsMethodFilter || 'all';
 
   const scoped = state.orders.filter((o) => {
-    const matchDate = !dateFilter || o.dateKey === dateFilter;
+    const matchDate = !dateFilter || getOrderBusinessDateKey(o, cutoffHour) === dateFilter;
     let matchMethod = true;
     if (methodFilter === 'void') matchMethod = o.status === 'void';
     else if (methodFilter === 'dine_in') matchMethod = o.status !== 'void' && o.orderType !== 'parcel';
@@ -33,7 +35,16 @@ export function renderBillsView(container, state, actions) {
   container.innerHTML = `
     <div class="card">
       <div class="section-header">
-        <h2 class="section-title">Order Bills</h2>
+        <div>
+          <h2 class="section-title">Order Bills</h2>
+          ${
+            cutoffHour > 0
+              ? `<div style="font-size: 11px; color: var(--ink-soft);">Session day ends at ${escapeHtml(
+                  formatCutoffHour(cutoffHour)
+                )}</div>`
+              : ''
+          }
+        </div>
         <input
           id="bills-date-input"
           class="input"

@@ -5,7 +5,9 @@ import {
   buildCartLine,
   computePaymentSplit,
   computeTotals,
+  getBusinessDateKey,
   getLocalDateKey,
+  getOrderBusinessDateKey,
   summarizeOrders,
 } from '../src/pricing.js';
 import {
@@ -217,4 +219,57 @@ test('ordersToCsv, formatBillText, and JSON backup round-trip work properly', ()
   assert.equal(restored.menu.length, 1);
   assert.equal(restored.orders.length, 1);
   assert.equal(restored.settings.stallName, 'Test Stall');
+});
+
+test('getBusinessDateKey and summarizeOrders keep 9 PM to 4 AM session under one business date', () => {
+  const ninePm = new Date(2027, 0, 2, 21, 15, 0); // Jan 2, 9:15 PM local
+  const oneThirtyAm = new Date(2027, 0, 3, 1, 30, 0); // Jan 3, 1:30 AM local
+  const threeFortyFiveAm = new Date(2027, 0, 3, 3, 45, 0); // Jan 3, 3:45 AM local
+  const sixAm = new Date(2027, 0, 3, 6, 0, 0); // Jan 3, 6:00 AM local
+
+  assert.equal(getBusinessDateKey(ninePm, 6), '2027-01-02');
+  assert.equal(getBusinessDateKey(oneThirtyAm, 6), '2027-01-02');
+  assert.equal(getBusinessDateKey(threeFortyFiveAm, 6), '2027-01-02');
+  assert.equal(getBusinessDateKey(sixAm, 6), '2027-01-03');
+  assert.equal(getBusinessDateKey(oneThirtyAm, 0), '2027-01-03');
+
+  const nightOrders = [
+    {
+      id: 'n1',
+      billNumber: 1,
+      dateKey: '2027-01-02',
+      createdAt: ninePm.toISOString(),
+      orderType: 'dine_in',
+      status: 'paid',
+      paymentMethod: 'cash',
+      cashAmount: 120,
+      upiAmount: 0,
+      total: 120,
+      items: [{ name: 'Pav Bhaji', category: 'Mains', qty: 1, lineTotal: 120 }],
+    },
+    {
+      id: 'n2',
+      billNumber: 2,
+      dateKey: '2027-01-03', // even if previously saved with calendar midnight date
+      createdAt: threeFortyFiveAm.toISOString(),
+      orderType: 'parcel',
+      status: 'paid',
+      paymentMethod: 'upi',
+      cashAmount: 0,
+      upiAmount: 80,
+      total: 80,
+      items: [{ name: 'Momos', category: 'Snacks', qty: 1, lineTotal: 80 }],
+    },
+  ];
+
+  assert.equal(getOrderBusinessDateKey(nightOrders[1], 6), '2027-01-02');
+
+  const shiftSummary = summarizeOrders(nightOrders, '2027-01-02', 6);
+  assert.equal(shiftSummary.orderCount, 2);
+  assert.equal(shiftSummary.totalSales, 200);
+  assert.equal(shiftSummary.cashTotal, 120);
+  assert.equal(shiftSummary.upiTotal, 80);
+
+  const csv = ordersToCsv([nightOrders[1]], '₹', 6);
+  assert.match(csv, /2027-01-02,2027-01-03/);
 });
